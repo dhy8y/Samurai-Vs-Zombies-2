@@ -215,6 +215,20 @@ public class CollectableManager : WeakGlobalInstance<CollectableManager>
 		}
 	}
 
+	public void ForceSpawnGem(Vector3 position)
+	{
+		if (mResourceTemplates == null)
+		{
+			return;
+		}
+		ResourceTemplate resourceTemplate = mResourceTemplates[(int)ECollectableType.gem];
+		if (resourceTemplate == null || resourceTemplate.prefab == null)
+		{
+			return;
+		}
+		mCollectables.Add(new Collectable(ECollectableType.gem, resourceTemplate, position, FindNewCollectableFinalPosition(position)));
+	}
+
 	public void ForceSpawnResourceType(string dropType, Vector3 position)
 	{
 		foreach (int value in Enum.GetValues(typeof(ECollectableType)))

@@ -1,0 +1,114 @@
+name: Build APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_system:
+        description: "Android build system (internal or gradle)"
+        default: internal
+  push:
+    branches: [main]
+
+jobs:
+  android:
+    runs-on: windows-latest
+    timeout-minutes: 120
+    env:
+      UNITY_CHANGESET: 6e14067f8a9a
+      UNITY_VERSION: 2017.4.40f1
+      UNITY_DIR: C:\Unity2017
+      SDK_DIR: C:\android-sdk-legacy
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check Unity license secret
+        shell: pwsh
+        run: |
+          if (-not "${{ secrets.UNITY_LICENSE }}") {
+            Write-Error "Secret UNITY_LICENSE manquant : colle le contenu de C:\ProgramData\Unity\Unity_lic.ulf dans Settings > Secrets > Actions."
+            exit 1
+          }
+
+      - name: Cache Unity install
+        id: cache-unity
+        uses: actions/cache@v4
+        with:
+          path: C:\Unity2017
+          key: unity-${{ env.UNITY_VERSION }}-android
+
+      - name: Install Unity 2017.4.40f1 + Android support
+        if: steps.cache-unity.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          $base = "https://download.unity3d.com/download_unity/$env:UNITY_CHANGESET"
+          Invoke-WebRequest "$base/Windows64EditorInstaller/UnitySetup64-$env:UNITY_VERSION.exe" -OutFile editor.exe
+          Invoke-WebRequest "$base/TargetSupportInstaller/UnitySetup-Android-Support-for-Editor-$env:UNITY_VERSION.exe" -OutFile android.exe
+          Start-Process .\editor.exe -ArgumentList "/S","/D=$env:UNITY_DIR" -Wait
+          Start-Process .\android.exe -ArgumentList "/S","/D=$env:UNITY_DIR" -Wait
+          if (-not (Test-Path "$env:UNITY_DIR\Editor\Unity.exe")) { Write-Error "Unity install failed"; exit 1 }
+
+      - name: Set up JDK 8
+        id: jdk
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "8"
+
+      - name: Cache legacy Android SDK
+        id: cache-sdk
+        uses: actions/cache@v4
+        with:
+          path: C:\android-sdk-legacy
+          key: android-sdk-legacy-26.1.1-p29-bt28.0.3
+
+      - name: Install legacy Android SDK (tools 26.1.1, the version Unity 2017 expects)
+        if: steps.cache-sdk.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force $env:SDK_DIR | Out-Null
+          Invoke-WebRequest "https://dl.google.com/android/repository/sdk-tools-windows-4333796.zip" -OutFile tools.zip
+          Expand-Archive tools.zip -DestinationPath $env:SDK_DIR
+          $sdkm = "$env:SDK_DIR\tools\bin\sdkmanager.bat"
+          "y`ny`ny`ny`ny`ny`ny`ny`n" | & $sdkm --licenses | Out-Null
+          & $sdkm "platform-tools" "platforms;android-29" "build-tools;28.0.3"
+
+      - name: Install Unity license
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force "C:\ProgramData\Unity" | Out-Null
+          Set-Content -Path "C:\ProgramData\Unity\Unity_lic.ulf" -Value $env:UNITY_LICENSE -NoNewline
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+
+      - name: Build APK
+        shell: pwsh
+        env:
+          UNITY_ANDROID_SDK: C:\android-sdk-legacy
+          UNITY_JDK: ${{ steps.jdk.outputs.path }}
+          ANDROID_BUILD_SYSTEM: ${{ github.event.inputs.build_system || 'internal' }}
+          KEYSTORE_PASS: ${{ secrets.KEYSTORE_PASS }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_ALIAS_PASS: ${{ secrets.KEY_ALIAS_PASS }}
+        run: |
+          $p = Start-Process "$env:UNITY_DIR\Editor\Unity.exe" -ArgumentList @(
+            "-batchmode","-nographics","-quit",
+            "-projectPath","`"$env:GITHUB_WORKSPACE`"",
+            "-buildTarget","Android",
+            "-executeMethod","CIBuild.BuildAndroid",
+            "-logFile","`"$env:GITHUB_WORKSPACE\unity.log`""
+          ) -Wait -PassThru
+          Get-Content unity.log -Tail 200
+          if ($p.ExitCode -ne 0 -or -not (Test-Path Build\SvZ2.apk)) { Write-Error "Build failed (exit $($p.ExitCode))"; exit 1 }
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: SvZ2-apk
+          path: Build/SvZ2.apk
+
+      - name: Upload Unity log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unity-log
+          path: unity.log

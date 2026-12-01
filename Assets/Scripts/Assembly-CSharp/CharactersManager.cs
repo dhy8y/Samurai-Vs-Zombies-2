@@ -24,6 +24,11 @@ public class CharactersManager : WeakGlobalInstance<CharactersManager>
 
 	private List<Character> mCharacters = new List<Character>();
 
+	// Mod: drop a Glu Coin (gem) every N enemies killed
+	public const int kEnemiesPerGluCoin = 10;
+
+	private int mEnemyKillCounter;
+
 	private List<Character> mDyingCharacters = new List<Character>();
 
 	private List<Character> mInactiveCharacters = new List<Character>();
@@ -573,6 +578,15 @@ public class CharactersManager : WeakGlobalInstance<CharactersManager>
 						}
 					}
 					WeakGlobalInstance<CollectableManager>.Instance.SpawnResources(character2.resourceDrops, jointPosition);
+					if (character2.isEnemy)
+					{
+						mEnemyKillCounter++;
+						if (mEnemyKillCounter >= kEnemiesPerGluCoin)
+						{
+							mEnemyKillCounter = 0;
+							WeakGlobalInstance<CollectableManager>.Instance.ForceSpawnGem(jointPosition);
+						}
+					}
 				}
 				if (character2.ownerId != 0 && !character2.dynamicSpawn)
 				{
