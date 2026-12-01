@@ -1174,6 +1174,12 @@ public class InGameImpl : WeakGlobalMonoBehavior<InGameImpl>
 			Singleton<Profile>.Instance.MultiplayerData.FinishMultiplayerGameSession(false);
 		}
 		CreateLoseDialog();
+		// Mod: keep coins / glu coins / souls / presents collected during the wave even on defeat
+		if (WeakGlobalInstance<CollectableManager>.Instance != null)
+		{
+			WeakGlobalInstance<CollectableManager>.Instance.OpenPresents(true);
+			WeakGlobalInstance<CollectableManager>.Instance.BankAllResources();
+		}
 		Singleton<Profile>.Instance.Save();
 		if (Singleton<Profile>.Instance.wave_SinglePlayerGame == 1 && Singleton<Profile>.Instance.GetWaveLevel(1) == 1 && !Singleton<Profile>.Instance.inMultiplayerWave)
 		{

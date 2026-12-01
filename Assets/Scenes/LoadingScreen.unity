@@ -3044,7 +3044,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: d12880d9b77f19147861f9e11f01521d, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  maxAspectRatio: 1.7777778
+  maxAspectRatio: 3
 --- !u!157 &233
 LightmapSettings:
   m_ObjectHideFlags: 0

@@ -3,7 +3,7 @@
 [RequireComponent(typeof(Camera))]
 public class MaxAspectRatio : MonoBehaviour
 {
-    public float maxAspectRatio = 16f / 9f;
+    public float maxAspectRatio = 3f; // was 16:9 -> black bars on modern phones
 
     private Camera cam;
 
