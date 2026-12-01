@@ -7,7 +7,7 @@ on:
         description: "Android build system (internal or gradle)"
         default: internal
   push:
-    branches: [main]
+    branches: [main, glu-coin-every-10-kills]
 
 jobs:
   android:
