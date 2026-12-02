@@ -38,17 +38,10 @@ jobs:
           }
           Write-Host "UNITY_LICENSE present ($($env:UNITY_LICENSE.Length) caracteres)"
 
-      - name: Cache Unity install
-        id: cache-unity
-        uses: actions/cache@v4
-        with:
-          path: C:\Unity2017
-          key: unity-${{ env.UNITY_VERSION }}-android
-
       - name: Install Unity 2017.4.40f1 + Android support
-        if: steps.cache-unity.outputs.cache-hit != 'true'
         shell: powershell
         run: |
+          if (Test-Path "$env:UNITY_DIR\Editor\Unity.exe") { Write-Host "Unity deja installe"; exit 0 }
           $ProgressPreference = "SilentlyContinue"
           $base = "https://download.unity3d.com/download_unity/$env:UNITY_CHANGESET"
           Invoke-WebRequest "$base/Windows64EditorInstaller/UnitySetup64-$env:UNITY_VERSION.exe" -OutFile editor.exe
@@ -64,24 +57,29 @@ jobs:
           distribution: temurin
           java-version: "8"
 
-      - name: Cache legacy Android SDK
-        id: cache-sdk
-        uses: actions/cache@v4
-        with:
-          path: C:\android-sdk-legacy
-          key: android-sdk-legacy-26.1.1-p29-bt28.0.3
-
       - name: Install legacy Android SDK (tools 26.1.1, the version Unity 2017 expects)
-        if: steps.cache-sdk.outputs.cache-hit != 'true'
         shell: powershell
         run: |
           $ProgressPreference = "SilentlyContinue"
+          $ErrorActionPreference = "Stop"
           New-Item -ItemType Directory -Force $env:SDK_DIR | Out-Null
-          Invoke-WebRequest "https://dl.google.com/android/repository/sdk-tools-windows-4333796.zip" -OutFile tools.zip
-          Expand-Archive tools.zip -DestinationPath $env:SDK_DIR
+          if (-not (Test-Path "$env:SDK_DIR\tools\bin\sdkmanager.bat")) {
+            Invoke-WebRequest "https://dl.google.com/android/repository/sdk-tools-windows-4333796.zip" -OutFile tools.zip
+            Expand-Archive tools.zip -DestinationPath $env:SDK_DIR -Force
+          }
+          # Accept Android SDK licenses by writing the known license hashes
+          New-Item -ItemType Directory -Force "$env:SDK_DIR\licenses" | Out-Null
+          Set-Content "$env:SDK_DIR\licenses\android-sdk-license" "`n24333f8a63b6825ea9c5514f83c2829b004d1fee`nd56f5187479451eabf01fb78af6dfcb131a6481e`n8933bad161af4178b1185d1a37fbf41ea5269c55"
+          Set-Content "$env:SDK_DIR\licenses\android-sdk-preview-license" "`n84831b9409646a918e30573bab4c9c91346d8abd"
+          New-Item -ItemType Directory -Force "$env:USERPROFILE\.android" | Out-Null
+          if (-not (Test-Path "$env:USERPROFILE\.android\repositories.cfg")) { Set-Content "$env:USERPROFILE\.android\repositories.cfg" "" }
+          $ErrorActionPreference = "Continue"
           $sdkm = "$env:SDK_DIR\tools\bin\sdkmanager.bat"
-          "y`ny`ny`ny`ny`ny`ny`ny`n" | & $sdkm --licenses | Out-Null
-          & $sdkm "platform-tools" "platforms;android-29" "build-tools;28.0.3"
+          & cmd /c "`"$sdkm`" `"platform-tools`" `"platforms;android-29`" `"platforms;android-28`" `"build-tools;28.0.3`" < NUL"
+          foreach ($d in "platform-tools\adb.exe","platforms\android-29\android.jar","build-tools\28.0.3\aapt.exe") {
+            if (-not (Test-Path "$env:SDK_DIR\$d")) { Write-Error "Android SDK incomplet : $d manquant"; exit 1 }
+          }
+          Write-Host "Android SDK OK"
 
       - name: Install Unity license
         if: runner.environment == 'github-hosted'
