@@ -20,6 +20,10 @@ jobs:
       UNITY_DIR: C:\Unity2017
       SDK_DIR: C:\android-sdk-legacy
     steps:
+      - name: Allow local PowerShell scripts (self-hosted PC)
+        shell: cmd
+        run: powershell -NoProfile -Command "Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy RemoteSigned -Force"
+
       - uses: actions/checkout@v4
 
       - name: Check Unity license secret
