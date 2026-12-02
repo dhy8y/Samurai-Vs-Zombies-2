@@ -23,11 +23,14 @@ jobs:
 
       - name: Check Unity license secret
         shell: pwsh
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
         run: |
-          if (-not "${{ secrets.UNITY_LICENSE }}") {
+          if ([string]::IsNullOrWhiteSpace($env:UNITY_LICENSE)) {
             Write-Error "Secret UNITY_LICENSE manquant : colle le contenu de C:\ProgramData\Unity\Unity_lic.ulf dans Settings > Secrets > Actions."
             exit 1
           }
+          Write-Host "UNITY_LICENSE present ($($env:UNITY_LICENSE.Length) caracteres)"
 
       - name: Cache Unity install
         id: cache-unity
