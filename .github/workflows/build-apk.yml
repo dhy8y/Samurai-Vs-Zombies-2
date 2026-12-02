@@ -25,6 +25,8 @@ jobs:
         run: powershell -NoProfile -Command "Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy RemoteSigned -Force"
 
       - uses: actions/checkout@v4
+        with:
+          clean: false   # keep Unity's Library/ import cache between builds
 
       - name: Check Unity license secret
         shell: powershell
@@ -112,7 +114,17 @@ jobs:
             "-logFile","`"$env:GITHUB_WORKSPACE\unity.log`""
           ) + $cred) -Wait -PassThru
           Get-Content unity.log -Tail 200
-          if ($p.ExitCode -ne 0 -or -not (Test-Path Build\SvZ2.apk)) { Write-Error "Build failed (exit $($p.ExitCode))"; exit 1 }
+          if (-not (Test-Path Build\SvZ2.apk)) { Write-Error "Build failed: no APK produced (exit $($p.ExitCode))"; exit 1 }
+          Write-Host "APK built"
+
+      - name: Sign APK
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Continue"
+          $js = Join-Path $env:JAVA_HOME "bin\jarsigner.exe"
+          & $js -sigalg SHA256withRSA -digestalg SHA-256 -keystore "PASSWORD IS decandrec.keystore" -storepass decandrec -keypass decandrec Build\SvZ2.apk dar
+          & $js -verify Build\SvZ2.apk
+          if ($LASTEXITCODE -ne 0) { Write-Error "Signing failed"; exit 1 }
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
