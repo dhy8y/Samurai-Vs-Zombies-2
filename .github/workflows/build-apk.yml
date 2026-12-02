@@ -45,6 +45,7 @@ jobs:
         if: steps.cache-unity.outputs.cache-hit != 'true'
         shell: powershell
         run: |
+          $ProgressPreference = "SilentlyContinue"
           $base = "https://download.unity3d.com/download_unity/$env:UNITY_CHANGESET"
           Invoke-WebRequest "$base/Windows64EditorInstaller/UnitySetup64-$env:UNITY_VERSION.exe" -OutFile editor.exe
           Invoke-WebRequest "$base/TargetSupportInstaller/UnitySetup-Android-Support-for-Editor-$env:UNITY_VERSION.exe" -OutFile android.exe
@@ -70,6 +71,7 @@ jobs:
         if: steps.cache-sdk.outputs.cache-hit != 'true'
         shell: powershell
         run: |
+          $ProgressPreference = "SilentlyContinue"
           New-Item -ItemType Directory -Force $env:SDK_DIR | Out-Null
           Invoke-WebRequest "https://dl.google.com/android/repository/sdk-tools-windows-4333796.zip" -OutFile tools.zip
           Expand-Archive tools.zip -DestinationPath $env:SDK_DIR
