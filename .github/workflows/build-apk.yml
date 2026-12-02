@@ -92,14 +92,18 @@ jobs:
           KEYSTORE_PASS: ${{ secrets.KEYSTORE_PASS }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_ALIAS_PASS: ${{ secrets.KEY_ALIAS_PASS }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
         run: |
-          $p = Start-Process "$env:UNITY_DIR\Editor\Unity.exe" -ArgumentList @(
+          $cred = @()
+          if ($env:UNITY_EMAIL -and $env:UNITY_PASSWORD) { $cred = @("-username","`"$env:UNITY_EMAIL`"","-password","`"$env:UNITY_PASSWORD`"") }
+          $p = Start-Process "$env:UNITY_DIR\Editor\Unity.exe" -ArgumentList (@(
             "-batchmode","-nographics","-quit",
             "-projectPath","`"$env:GITHUB_WORKSPACE`"",
             "-buildTarget","Android",
             "-executeMethod","CIBuild.BuildAndroid",
             "-logFile","`"$env:GITHUB_WORKSPACE\unity.log`""
-          ) -Wait -PassThru
+          ) + $cred) -Wait -PassThru
           Get-Content unity.log -Tail 200
           if ($p.ExitCode -ne 0 -or -not (Test-Path Build\SvZ2.apk)) { Write-Error "Build failed (exit $($p.ExitCode))"; exit 1 }
 
