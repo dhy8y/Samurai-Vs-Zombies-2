@@ -46,3 +46,24 @@ jobs:
         with:
           name: SvZ2-ModMenu-APK
           path: build/Android
+
+  logs:
+    name: Save build errors to ci-logs branch
+    needs: build
+    if: failure()
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - name: Extract errors from build log
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          JOB_ID=$(gh api repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/jobs --jq '.jobs[] | select(.name | startswith("Build")) | .id' | head -1)
+          gh api repos/${{ github.repository }}/actions/jobs/$JOB_ID/logs > full.log
+          grep -n -B3 -A3 -iE "error CS|error:|exception|Build Finished|compilation failed|Aborting batchmode|Scripts have compiler errors" full.log | head -600 > errors.txt || true
+          mkdir out && mv full.log errors.txt out/ && cd out
+          git init -q && git checkout -q -b ci-logs
+          git add . && git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "Build log for run ${{ github.run_id }}"
+          git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}" ci-logs
