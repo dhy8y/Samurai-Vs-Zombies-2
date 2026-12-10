@@ -1,4 +1,4 @@
-name: Build APK (mod menu)
+name: Build APK (PC Windows, manuel)
 
 on:
   workflow_dispatch:
@@ -6,8 +6,6 @@ on:
       build_system:
         description: "Android build system (internal or gradle)"
         default: internal
-  push:
-    branches: [main]
 
 jobs:
   android:

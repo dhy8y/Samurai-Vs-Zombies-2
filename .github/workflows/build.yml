@@ -1,0 +1,70 @@
+name: Build APK (GitHub, mod menu)
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build Android APK with mod menu
+    runs-on: ubuntu-latest
+    steps:
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android/sdk/ndk || true
+          df -h
+
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+
+      - uses: actions/cache@v4
+        with:
+          path: Library
+          key: Library-Android-2018-${{ hashFiles('Assets/**', 'Packages/**', 'ProjectSettings/**') }}
+          restore-keys: |
+            Library-Android-2018-
+
+      - uses: game-ci/unity-builder@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          unityVersion: 2018.4.36f1
+          targetPlatform: Android
+          androidExportType: androidPackage
+          androidTargetSdkVersion: AndroidApiLevelAuto
+          buildName: SvZ2-ModMenu
+          allowDirtyBuild: true
+          customParameters: -logFile /github/workspace/unity-build.log
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SvZ2-ModMenu-APK
+          path: build/Android
+
+      - name: Upload Unity log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unity-log
+          path: unity-build.log
+          if-no-files-found: ignore
+
+      - name: Save Unity log to ci-logs branch
+        if: always()
+        run: |
+          mkdir -p /tmp/out
+          sudo cp unity-build.log /tmp/out/unity-build.log 2>/dev/null || echo "no unity-build.log" > /tmp/out/unity-build.log
+          sudo chmod a+r /tmp/out/unity-build.log
+          grep -n -B2 -A4 -iE "error CS|error:|exception|Build Finished|compilation failed|compiler errors|Aborting" /tmp/out/unity-build.log | head -800 > /tmp/out/errors.txt || true
+          echo "run ${{ github.run_number }} - ${{ job.status }}" > /tmp/out/status.txt
+          cd /tmp/out
+          git init -q && git checkout -q -b ci-logs
+          git add . && git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "Unity log, run ${{ github.run_number }}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" ci-logs
