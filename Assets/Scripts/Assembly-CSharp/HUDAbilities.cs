@@ -83,7 +83,7 @@ public class HUDAbilities : UIHandlerComponent
         {
             if (mCooldownMax >= 0f)
             {
-                mCooldownCurrent += Time.deltaTime;
+                mCooldownCurrent += Time.deltaTime * ModConfig.AbilityCooldownSpeed;
                 if (updateExpensiveVisuals)
                 {
                     mMeterRef.Value = Mathf.Clamp(1f - cooldownFactor, 0f, 1f);

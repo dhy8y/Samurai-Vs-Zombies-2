@@ -1,0 +1,140 @@
+name: Build APK (mod menu)
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_system:
+        description: "Android build system (internal or gradle)"
+        default: internal
+  push:
+    branches: [main]
+
+jobs:
+  android:
+    # Runs on the owner's PC (self-hosted runner) where the Unity Personal license is valid
+    runs-on: [self-hosted, Windows]
+    timeout-minutes: 120
+    env:
+      UNITY_CHANGESET: 6e14067f8a9a
+      UNITY_VERSION: 2017.4.40f1
+      UNITY_DIR: C:\Unity2017
+      SDK_DIR: C:\android-sdk-legacy
+    steps:
+      - name: Allow local PowerShell scripts (self-hosted PC)
+        shell: cmd
+        run: powershell -NoProfile -Command "Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy RemoteSigned -Force"
+
+      - uses: actions/checkout@v4
+        with:
+          clean: false   # keep Unity's Library/ import cache between builds
+
+      - name: Check Unity license secret
+        shell: powershell
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+        run: |
+          if (Test-Path "C:\ProgramData\Unity\Unity_lic.ulf") { Write-Host "Licence Unity locale trouvee"; exit 0 }
+          if ([string]::IsNullOrWhiteSpace($env:UNITY_LICENSE)) {
+            Write-Error "Secret UNITY_LICENSE manquant : colle le contenu de C:\ProgramData\Unity\Unity_lic.ulf dans Settings > Secrets > Actions."
+            exit 1
+          }
+          Write-Host "UNITY_LICENSE present ($($env:UNITY_LICENSE.Length) caracteres)"
+
+      - name: Install Unity 2017.4.40f1 + Android support
+        shell: powershell
+        run: |
+          if (Test-Path "$env:UNITY_DIR\Editor\Unity.exe") { Write-Host "Unity deja installe"; exit 0 }
+          $ProgressPreference = "SilentlyContinue"
+          $base = "https://download.unity3d.com/download_unity/$env:UNITY_CHANGESET"
+          Invoke-WebRequest "$base/Windows64EditorInstaller/UnitySetup64-$env:UNITY_VERSION.exe" -OutFile editor.exe
+          Invoke-WebRequest "$base/TargetSupportInstaller/UnitySetup-Android-Support-for-Editor-$env:UNITY_VERSION.exe" -OutFile android.exe
+          Start-Process .\editor.exe -ArgumentList "/S","/D=$env:UNITY_DIR" -Wait
+          Start-Process .\android.exe -ArgumentList "/S","/D=$env:UNITY_DIR" -Wait
+          if (-not (Test-Path "$env:UNITY_DIR\Editor\Unity.exe")) { Write-Error "Unity install failed"; exit 1 }
+
+      - name: Set up JDK 8
+        id: jdk
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "8"
+
+      - name: Install legacy Android SDK (tools 26.1.1, the version Unity 2017 expects)
+        shell: powershell
+        run: |
+          $ProgressPreference = "SilentlyContinue"
+          $ErrorActionPreference = "Stop"
+          New-Item -ItemType Directory -Force $env:SDK_DIR | Out-Null
+          if (-not (Test-Path "$env:SDK_DIR\tools\bin\sdkmanager.bat")) {
+            Invoke-WebRequest "https://dl.google.com/android/repository/sdk-tools-windows-4333796.zip" -OutFile tools.zip
+            Expand-Archive tools.zip -DestinationPath $env:SDK_DIR -Force
+          }
+          # Accept Android SDK licenses by writing the known license hashes
+          New-Item -ItemType Directory -Force "$env:SDK_DIR\licenses" | Out-Null
+          Set-Content "$env:SDK_DIR\licenses\android-sdk-license" "`n24333f8a63b6825ea9c5514f83c2829b004d1fee`nd56f5187479451eabf01fb78af6dfcb131a6481e`n8933bad161af4178b1185d1a37fbf41ea5269c55"
+          Set-Content "$env:SDK_DIR\licenses\android-sdk-preview-license" "`n84831b9409646a918e30573bab4c9c91346d8abd"
+          New-Item -ItemType Directory -Force "$env:USERPROFILE\.android" | Out-Null
+          if (-not (Test-Path "$env:USERPROFILE\.android\repositories.cfg")) { Set-Content "$env:USERPROFILE\.android\repositories.cfg" "" }
+          $ErrorActionPreference = "Continue"
+          $sdkm = "$env:SDK_DIR\tools\bin\sdkmanager.bat"
+          & cmd /c "`"$sdkm`" `"platform-tools`" `"platforms;android-29`" `"platforms;android-28`" `"build-tools;28.0.3`" < NUL"
+          foreach ($d in "platform-tools\adb.exe","platforms\android-29\android.jar","build-tools\28.0.3\aapt.exe") {
+            if (-not (Test-Path "$env:SDK_DIR\$d")) { Write-Error "Android SDK incomplet : $d manquant"; exit 1 }
+          }
+          Write-Host "Android SDK OK"
+
+      - name: Install Unity license
+        if: runner.environment == 'github-hosted'
+        shell: powershell
+        run: |
+          New-Item -ItemType Directory -Force "C:\ProgramData\Unity" | Out-Null
+          Set-Content -Path "C:\ProgramData\Unity\Unity_lic.ulf" -Value $env:UNITY_LICENSE -NoNewline
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+
+      - name: Build APK
+        shell: powershell
+        env:
+          UNITY_ANDROID_SDK: C:\android-sdk-legacy
+          UNITY_JDK: ${{ steps.jdk.outputs.path }}
+          ANDROID_BUILD_SYSTEM: ${{ github.event.inputs.build_system || 'internal' }}
+          KEYSTORE_PASS: ${{ secrets.KEYSTORE_PASS }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_ALIAS_PASS: ${{ secrets.KEY_ALIAS_PASS }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        run: |
+          $cred = @()
+          if ($env:UNITY_EMAIL -and $env:UNITY_PASSWORD) { $cred = @("-username","`"$env:UNITY_EMAIL`"","-password","`"$env:UNITY_PASSWORD`"") }
+          $p = Start-Process "$env:UNITY_DIR\Editor\Unity.exe" -ArgumentList (@(
+            "-batchmode","-nographics","-quit",
+            "-projectPath","`"$env:GITHUB_WORKSPACE`"",
+            "-buildTarget","Android",
+            "-executeMethod","CIBuild.BuildAndroid",
+            "-logFile","`"$env:GITHUB_WORKSPACE\unity.log`""
+          ) + $cred) -Wait -PassThru
+          Get-Content unity.log -Tail 200
+          if (-not (Test-Path Build\SvZ2.apk)) { Write-Error "Build failed: no APK produced (exit $($p.ExitCode))"; exit 1 }
+          Write-Host "APK built"
+
+      - name: Sign APK
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Continue"
+          $js = Join-Path $env:JAVA_HOME "bin\jarsigner.exe"
+          & $js -sigalg SHA256withRSA -digestalg SHA-256 -keystore "PASSWORD IS decandrec.keystore" -storepass decandrec -keypass decandrec Build\SvZ2.apk dar
+          & $js -verify Build\SvZ2.apk
+          if ($LASTEXITCODE -ne 0) { Write-Error "Signing failed"; exit 1 }
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: SvZ2-ModMenu-APK
+          path: Build/SvZ2.apk
+
+      - name: Upload Unity log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unity-log
+          path: unity.log

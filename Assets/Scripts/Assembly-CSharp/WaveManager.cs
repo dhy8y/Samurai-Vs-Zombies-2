@@ -495,7 +495,7 @@ public class WaveManager : WeakGlobalInstance<WaveManager>
 			}
 			if (flag)
 			{
-				WeakGlobalInstance<CharactersManager>.Instance.AddCharacter(ConstructEnemy(command));
+				SpawnWithMultiplier(command);
 			}
 			break;
 		}
@@ -523,6 +523,36 @@ public class WaveManager : WeakGlobalInstance<WaveManager>
 			}
 			break;
 		}
+	}
+
+	private void SpawnWithMultiplier(string command)
+	{
+		int count = Mathf.Max(1, ModConfig.EnemyCountMult);
+		mTotalNumEnemies += count - 1;
+		for (int i = 0; i < count; i++)
+		{
+			Enemy enemy = ConstructEnemy(command);
+			if (enemy != null)
+			{
+				WeakGlobalInstance<CharactersManager>.Instance.AddCharacter(enemy);
+			}
+		}
+	}
+
+	private void RunBurst()
+	{
+		RunNextCommand();
+		if (!ModConfig.InstantSpawn)
+		{
+			return;
+		}
+		int guard = 400;
+		while (guard-- > 0 && !isDone && WeakGlobalInstance<CharactersManager>.Instance.enemiesCount < ModConfig.MaxEnemiesAlive)
+		{
+			mSpawnDelayTimer = 0f;
+			RunNextCommand();
+		}
+		mSpawnDelayTimer = 0f;
 	}
 
 	public void SpawnRandomEnemy(Vector3 position, float spawnRange)
@@ -604,13 +634,13 @@ public class WaveManager : WeakGlobalInstance<WaveManager>
 		{
 			return;
 		}
-		mSpawnDelayTimer -= Time.deltaTime;
+		mSpawnDelayTimer -= Time.deltaTime * ModConfig.SpawnSpeed;
 		if (!(mSpawnDelayTimer > 0f))
 		{
 			mSpawnDelayTimer = 0f;
-			if (WeakGlobalInstance<CharactersManager>.Instance.enemiesCount < 10)
+			if (WeakGlobalInstance<CharactersManager>.Instance.enemiesCount < ModConfig.MaxEnemiesAlive)
 			{
-				RunNextCommand();
+				RunBurst();
 			}
 		}
 	}

@@ -1335,6 +1335,11 @@ public class Character : Weakable
 
 	public void ApplyBuff(float damagePercent, float speedModifier, float duration, object source, GameObject effect, string jointForAttach)
 	{
+		if (speedModifier < 1f && ownerId == 1)
+		{
+			speedModifier = Mathf.Max(0f, 1f - (1f - speedModifier) * ModConfig.SlowStrength);
+			duration *= ModConfig.SlowStrength;
+		}
 		int num = mBuffReceievedInfos.FindIndex((BuffInfo n) => n.source == source);
 		BuffInfo buffInfo = default(BuffInfo);
 		buffInfo.percentDamageToAdd = damagePercent;
@@ -1457,7 +1462,7 @@ public class Character : Weakable
 					buffIcon.Show("Assets/Game/Resources/FX/BuffIcon.prefab");
 				}
 				mDamageBuffPercent = num3;
-				controller.speedModifier = Mathf.Clamp(num4, 0.3f, 2f);
+				controller.speedModifier = Mathf.Clamp(num4, (ModConfig.SlowStrength > 1f) ? 0.001f : 0.3f, 2f);
 				mBuffChanged = false;
 			}
 		}

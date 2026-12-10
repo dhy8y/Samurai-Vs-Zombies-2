@@ -2749,7 +2749,7 @@ public class Profile : Singleton<Profile>
 	private void CalcHighestWave()
 	{
 		mHighestUnlockedWave = 1;
-		for (int i = 1; i <= 999; i++)
+		for (int i = 1; i <= ModConfig.MaxWave; i++)
 		{
 			if (GetWaveLevel(i) == 0)
 			{
@@ -2757,7 +2757,7 @@ public class Profile : Singleton<Profile>
 				return;
 			}
 		}
-		mHighestUnlockedWave = 999;
+		mHighestUnlockedWave = ModConfig.MaxWave;
 	}
 
 	public int GetWaveAttemptCount(int waveIndex)
@@ -3019,7 +3019,7 @@ public class Profile : Singleton<Profile>
 		{
 			return 1;
 		}
-		if (index > 999)
+		if (index > ModConfig.MaxWave)
 		{
 			index = 1;
 		}

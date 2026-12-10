@@ -40,6 +40,15 @@ public class Leadership : WeakGlobalInstance<Leadership>
 
 		public bool canAfford(int playerId)
 		{
+			if (ModConfig.FreeAllies && playerId == 0)
+			{
+				return true;
+			}
+			return canAffordOriginal(playerId);
+		}
+
+		private bool canAffordOriginal(int playerId)
+		{
 			if (leadership > 0f)
 			{
 				return WeakGlobalMonoBehavior<InGameImpl>.Instance.GetLeadership(playerId).resources >= leadership;
@@ -56,6 +65,15 @@ public class Leadership : WeakGlobalInstance<Leadership>
 		}
 
 		public void Spend(int playerId)
+		{
+			if (ModConfig.FreeAllies && playerId == 0)
+			{
+				return;
+			}
+			SpendOriginal(playerId);
+		}
+
+		private void SpendOriginal(int playerId)
 		{
 			if (leadership > 0f)
 			{
@@ -104,7 +122,7 @@ public class Leadership : WeakGlobalInstance<Leadership>
 
 		public void Update()
 		{
-			data.currentCooldown = Mathf.Min(data.totalCooldown, data.currentCooldown + Time.deltaTime);
+			data.currentCooldown = Mathf.Min(data.totalCooldown, data.currentCooldown + Time.deltaTime * ModConfig.AllyCooldownSpeed);
 		}
 
 		public void EngageCooldown()
@@ -370,7 +388,7 @@ public class Leadership : WeakGlobalInstance<Leadership>
 
 	public virtual void Update()
 	{
-		resources += Time.deltaTime * mIncreaseRate;
+		resources += Time.deltaTime * mIncreaseRate * ((mOwnerId == 0) ? ModConfig.LeadershipRegen : 1f);
 		foreach (HelperTypeData mHelperType in mHelperTypes)
 		{
 			mHelperType.Update();
